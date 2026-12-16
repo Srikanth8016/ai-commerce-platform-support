@@ -20,6 +20,9 @@ def create_celery_app(settings: Settings | None = None) -> Celery:
             "app.workers.system_tasks",
             "app.workers.inventory_tasks",
             "app.workers.cart_tasks",
+            "app.workers.order_tasks",
+            "app.workers.shipping_tasks",
+            "app.workers.returns_refunds_tasks",
         ],
     )
 

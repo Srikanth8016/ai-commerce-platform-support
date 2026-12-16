@@ -66,6 +66,28 @@ class AuthConfig(BaseModel):
     login_rate_limit_window_seconds: int
 
 
+class PaymentConfig(BaseModel):
+    """Typed payment gateway and webhook security configuration."""
+
+    provider: str
+    environment: Literal["sandbox", "live"]
+    api_key: SecretStr | None
+    webhook_secret: SecretStr | None
+    base_url: str
+    timeout_seconds: float
+
+
+class ShippingConfig(BaseModel):
+    """Typed shipping carrier and webhook security configuration."""
+
+    provider: str
+    environment: Literal["sandbox", "live"]
+    api_key: SecretStr | None
+    webhook_secret: SecretStr | None
+    base_url: str
+    timeout_seconds: float
+
+
 class Settings(BaseSettings):
     """Validated runtime settings for the backend and worker processes."""
 
@@ -122,6 +144,22 @@ class Settings(BaseSettings):
     GROQ_FAST_MODEL: str = "llama-3.1-8b-instant"
     GROQ_TIMEOUT_SECONDS: int = Field(default=30, ge=1, le=300)
 
+    # Payments (Sandbox-first provider abstraction; Phase 3.5+)
+    PAYMENT_PROVIDER: str = "sandbox"
+    PAYMENT_ENVIRONMENT: Literal["sandbox", "live"] = "sandbox"
+    PAYMENT_API_KEY: SecretStr | None = None
+    PAYMENT_WEBHOOK_SECRET: SecretStr | None = None
+    PAYMENT_BASE_URL: str = "https://sandbox.payments.local"
+    PAYMENT_TIMEOUT_SECONDS: float = Field(default=15.0, gt=0, le=120)
+
+    # Shipping (Sandbox-first carrier abstraction; Phase 3.6+)
+    SHIPPING_PROVIDER: str = "sandbox"
+    SHIPPING_ENVIRONMENT: Literal["sandbox", "live"] = "sandbox"
+    SHIPPING_API_KEY: SecretStr | None = None
+    SHIPPING_WEBHOOK_SECRET: SecretStr | None = None
+    SHIPPING_BASE_URL: str = "https://sandbox.shipping.local"
+    SHIPPING_TIMEOUT_SECONDS: float = Field(default=15.0, gt=0, le=120)
+
     # Logging
     LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     LOG_FORMAT: Literal["json", "console"] = "json"
@@ -175,6 +213,51 @@ class Settings(BaseSettings):
                 "CELERY_TASK_SOFT_TIME_LIMIT."
             )
 
+        if self.PAYMENT_ENVIRONMENT == "live" and self.PAYMENT_PROVIDER == "sandbox":
+            raise ValueError(
+                "PAYMENT_PROVIDER='sandbox' cannot be used with PAYMENT_ENVIRONMENT='live'."
+            )
+
+        if self.PAYMENT_ENVIRONMENT == "live":
+            if self.PAYMENT_API_KEY is None or self._is_placeholder(
+                self.PAYMENT_API_KEY.get_secret_value()
+            ):
+                raise ValueError(
+                    "A non-placeholder PAYMENT_API_KEY is required when PAYMENT_ENVIRONMENT='live'."
+                )
+            if self.PAYMENT_WEBHOOK_SECRET is None or self._is_placeholder(
+                self.PAYMENT_WEBHOOK_SECRET.get_secret_value()
+            ):
+                raise ValueError(
+                    "A non-placeholder PAYMENT_WEBHOOK_SECRET is required in live mode."
+                )
+            if not self.PAYMENT_BASE_URL.startswith("https://"):
+                raise ValueError("PAYMENT_BASE_URL must use HTTPS when PAYMENT_ENVIRONMENT='live'.")
+
+        if self.SHIPPING_ENVIRONMENT == "live" and self.SHIPPING_PROVIDER == "sandbox":
+            raise ValueError(
+                "SHIPPING_PROVIDER='sandbox' cannot be used with SHIPPING_ENVIRONMENT='live'."
+            )
+
+        if self.SHIPPING_ENVIRONMENT == "live":
+            if self.SHIPPING_API_KEY is None or self._is_placeholder(
+                self.SHIPPING_API_KEY.get_secret_value()
+            ):
+                raise ValueError(
+                    "A non-placeholder SHIPPING_API_KEY is required when "
+                    "SHIPPING_ENVIRONMENT='live'."
+                )
+            if self.SHIPPING_WEBHOOK_SECRET is None or self._is_placeholder(
+                self.SHIPPING_WEBHOOK_SECRET.get_secret_value()
+            ):
+                raise ValueError(
+                    "A non-placeholder SHIPPING_WEBHOOK_SECRET is required in live mode."
+                )
+            if not self.SHIPPING_BASE_URL.startswith("https://"):
+                raise ValueError(
+                    "SHIPPING_BASE_URL must use HTTPS when SHIPPING_ENVIRONMENT='live'."
+                )
+
         if self.APP_ENV == "production":
             if self.APP_DEBUG:
                 raise ValueError("APP_DEBUG must be false in production.")
@@ -184,6 +267,14 @@ class Settings(BaseSettings):
                 raise ValueError("A non-placeholder SECRET_KEY is required in production.")
             if self._is_placeholder(self.DATABASE_URL.get_secret_value()):
                 raise ValueError("DATABASE_URL cannot contain placeholder values in production.")
+            if self.PAYMENT_ENVIRONMENT == "sandbox":
+                raise ValueError(
+                    "PAYMENT_ENVIRONMENT cannot be 'sandbox' when APP_ENV='production'."
+                )
+            if self.SHIPPING_ENVIRONMENT == "sandbox":
+                raise ValueError(
+                    "SHIPPING_ENVIRONMENT cannot be 'sandbox' when APP_ENV='production'."
+                )
 
         return self
 
@@ -247,6 +338,30 @@ class Settings(BaseSettings):
             refresh_token_expire_days=self.REFRESH_TOKEN_EXPIRE_DAYS,
             login_rate_limit_attempts=self.AUTH_LOGIN_RATE_LIMIT_ATTEMPTS,
             login_rate_limit_window_seconds=self.AUTH_LOGIN_RATE_LIMIT_WINDOW_SECONDS,
+        )
+
+    @property
+    def payment(self) -> PaymentConfig:
+        """Return grouped payment provider configuration."""
+        return PaymentConfig(
+            provider=self.PAYMENT_PROVIDER,
+            environment=self.PAYMENT_ENVIRONMENT,
+            api_key=self.PAYMENT_API_KEY,
+            webhook_secret=self.PAYMENT_WEBHOOK_SECRET,
+            base_url=self.PAYMENT_BASE_URL,
+            timeout_seconds=self.PAYMENT_TIMEOUT_SECONDS,
+        )
+
+    @property
+    def shipping(self) -> ShippingConfig:
+        """Return grouped shipping carrier configuration."""
+        return ShippingConfig(
+            provider=self.SHIPPING_PROVIDER,
+            environment=self.SHIPPING_ENVIRONMENT,
+            api_key=self.SHIPPING_API_KEY,
+            webhook_secret=self.SHIPPING_WEBHOOK_SECRET,
+            base_url=self.SHIPPING_BASE_URL,
+            timeout_seconds=self.SHIPPING_TIMEOUT_SECONDS,
         )
 
 

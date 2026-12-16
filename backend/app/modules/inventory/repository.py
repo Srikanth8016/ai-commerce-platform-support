@@ -31,6 +31,7 @@ class InventoryRepository:
             select(Inventory)
             .where(Inventory.id == inventory_id)
             .with_for_update()
+            .execution_options(populate_existing=True)
         )
         return (await self._session.execute(stmt)).scalar_one_or_none()
 
@@ -47,6 +48,7 @@ class InventoryRepository:
             .where(Inventory.id.in_(ordered_ids))
             .order_by(Inventory.id.asc())
             .with_for_update()
+            .execution_options(populate_existing=True)
         )
         rows = (await self._session.execute(stmt)).scalars().all()
         return {row.id: row for row in rows}

@@ -2,6 +2,7 @@
 
 import math
 import uuid
+from decimal import Decimal
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,7 +26,12 @@ from app.modules.products.schemas import (
 from app.modules.products.storage import ExternalURLMediaStorage, MediaStoragePort
 
 
-def _to_product_response(product: Product) -> ProductResponse:
+def _to_product_response(
+    product: Product,
+    *,
+    average_rating: Decimal = Decimal("0.00"),
+    review_count: int = 0,
+) -> ProductResponse:
     return ProductResponse(
         id=product.id,
         name=product.name,
@@ -44,6 +50,8 @@ def _to_product_response(product: Product) -> ProductResponse:
         category_ids=[link.category_id for link in product.category_links],
         images=[ProductImageResponse.model_validate(img) for img in product.images],
         variants=[ProductVariantResponse.model_validate(var) for var in product.variants],
+        average_rating=average_rating,
+        review_count=review_count,
         created_at=product.created_at,
         updated_at=product.updated_at,
         created_by=product.created_by,
@@ -127,9 +135,25 @@ class ProductService:
             active_only=active_only,
             allow_sku_search=allow_sku_search,
         )
+        from app.modules.reviews.aggregation import RatingAggregationService
+
+        briefs = await RatingAggregationService(self._session).get_bulk_product_briefs(
+            [item.id for item in items]
+        )
         total_pages = math.ceil(total / filters.page_size) if total > 0 else 0
         return ProductListResponse(
-            items=[_to_product_response(item) for item in items],
+            items=[
+                _to_product_response(
+                    item,
+                    average_rating=(
+                        briefs[item.id].average_rating
+                        if item.id in briefs
+                        else Decimal("0.00")
+                    ),
+                    review_count=briefs[item.id].total_reviews if item.id in briefs else 0,
+                )
+                for item in items
+            ],
             total=total,
             page=filters.page,
             page_size=filters.page_size,
@@ -148,7 +172,17 @@ class ProductService:
             active_only and (product.status != ProductStatus.ACTIVE or not product.is_active)
         ):
             raise NotFoundError("Product not found.")
-        return _to_product_response(product)
+        from app.modules.reviews.aggregation import RatingAggregationService
+
+        briefs = await RatingAggregationService(self._session).get_bulk_product_briefs(
+            [product.id]
+        )
+        brief = briefs.get(product.id)
+        return _to_product_response(
+            product,
+            average_rating=brief.average_rating if brief is not None else Decimal("0.00"),
+            review_count=brief.total_reviews if brief is not None else 0,
+        )
 
     async def get_product_by_slug(
         self,
@@ -162,7 +196,17 @@ class ProductService:
             active_only and (product.status != ProductStatus.ACTIVE or not product.is_active)
         ):
             raise NotFoundError("Product not found.")
-        return _to_product_response(product)
+        from app.modules.reviews.aggregation import RatingAggregationService
+
+        briefs = await RatingAggregationService(self._session).get_bulk_product_briefs(
+            [product.id]
+        )
+        brief = briefs.get(product.id)
+        return _to_product_response(
+            product,
+            average_rating=brief.average_rating if brief is not None else Decimal("0.00"),
+            review_count=brief.total_reviews if brief is not None else 0,
+        )
 
     async def update_product(
         self,

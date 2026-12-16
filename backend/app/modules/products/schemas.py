@@ -217,6 +217,8 @@ class ProductResponse(BaseModel):
     category_ids: list[uuid.UUID]
     images: list[ProductImageResponse]
     variants: list[ProductVariantResponse]
+    average_rating: Decimal = Decimal("0.00")
+    review_count: int = 0
     created_at: datetime
     updated_at: datetime
     created_by: uuid.UUID | None

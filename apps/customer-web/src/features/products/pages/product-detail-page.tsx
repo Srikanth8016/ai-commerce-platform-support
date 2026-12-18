@@ -432,6 +432,12 @@ export function ProductDetailPage(): React.JSX.Element {
               />
               <span>{isWishlisted ? "Saved" : "Wishlist"}</span>
             </Button>
+
+            <Button variant="ghost" size="sm" asChild>
+              <Link to={`/assistant?productId=${encodeURIComponent(product.id)}`}>
+                Ask AI about this product
+              </Link>
+            </Button>
           </div>
 
           {product.description ? (

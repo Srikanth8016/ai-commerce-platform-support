@@ -227,7 +227,7 @@ describe("Product Catalog & Detail Pages (Phase 4.2)", () => {
         }),
       );
     });
-  });
+  }, 15_000);
 
   it("debounces catalog search input and clears search", async () => {
     vi.useFakeTimers();

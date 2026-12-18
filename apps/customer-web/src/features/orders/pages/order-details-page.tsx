@@ -171,6 +171,12 @@ export function OrderDetailsPage(): React.JSX.Element {
             </Button>
           ) : null}
 
+          <Button variant="outline" size="sm" asChild>
+            <Link to={`/assistant?orderId=${encodeURIComponent(order.id)}`}>
+              Get order support
+            </Link>
+          </Button>
+
           {isCancellable ? (
             <CancelOrderDialog
               orderNumber={order.order_number}

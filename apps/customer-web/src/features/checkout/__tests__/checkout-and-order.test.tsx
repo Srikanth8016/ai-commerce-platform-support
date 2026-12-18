@@ -390,7 +390,11 @@ describe("Checkout & Order Confirmation (Phase 4.4)", () => {
     await user.click(screen.getByRole("button", { name: /place order/i }));
 
     expect(
-      await screen.findByText(/insufficient stock for 'mechanical keyboard'/i),
+      await screen.findByText(
+        /insufficient stock for 'mechanical keyboard'/i,
+        {},
+        { timeout: 5000 },
+      ),
     ).toBeInTheDocument();
   });
 

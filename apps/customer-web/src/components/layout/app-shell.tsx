@@ -13,6 +13,7 @@ import {
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { AssistantEntryButton } from "@/features/ai-assistant/components/assistant-entry-button";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import { useCartSummary } from "@/features/cart/hooks/use-cart";
 import { useWishlist } from "@/features/wishlist/hooks/use-wishlist";
@@ -68,9 +69,15 @@ export function AppShell(): React.JSX.Element {
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-primary-foreground"
+      >
+        Skip to main content
+      </a>
       <header className="sticky top-0 z-40 border-b border-border bg-card/95 backdrop-blur-sm">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-6">
+          <div className="flex min-w-0 items-center gap-6">
             <Link
               to="/"
               className="flex items-center gap-2 text-lg font-bold tracking-tight text-foreground"
@@ -87,6 +94,9 @@ export function AppShell(): React.JSX.Element {
               </NavLink>
               <NavLink to="/products" className={navLinkClass}>
                 Catalog
+              </NavLink>
+              <NavLink to="/assistant" className={navLinkClass}>
+                Assistant
               </NavLink>
               {isAuthenticated ? (
                 <NavLink to="/account" className={navLinkClass}>
@@ -232,6 +242,13 @@ export function AppShell(): React.JSX.Element {
                 Catalog
               </Link>
               <Link
+                to="/assistant"
+                className="text-sm font-medium text-foreground"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                AI Assistant
+              </Link>
+              <Link
                 to="/cart"
                 className="text-sm font-medium text-foreground"
                 onClick={() => setMobileMenuOpen(false)}
@@ -292,9 +309,11 @@ export function AppShell(): React.JSX.Element {
         ) : null}
       </header>
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 lg:px-8">
+      <main id="main-content" className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 lg:px-8">
         <Outlet />
       </main>
+
+      <AssistantEntryButton />
 
       <footer className="border-t border-border bg-card">
         <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-6 px-4 py-8 text-xs text-muted-foreground sm:flex-row sm:items-center sm:px-6 lg:px-8">

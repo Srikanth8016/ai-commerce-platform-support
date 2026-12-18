@@ -171,9 +171,7 @@ describe("Wishlist Page & Header Integration (Phase 4.3)", () => {
   it("adds item to cart from wishlist and removes item from wishlist", async () => {
     const user = userEvent.setup();
     authenticateTestUser();
-    vi.mocked(wishlistApi.getDefaultWishlistRequest)
-      .mockResolvedValueOnce(sampleWishlist)
-      .mockResolvedValue(emptyWishlist);
+    vi.mocked(wishlistApi.getDefaultWishlistRequest).mockResolvedValue(sampleWishlist);
     vi.mocked(cartApi.addCartItemRequest).mockResolvedValueOnce({
       id: "cart-1",
       status: "active",
@@ -203,6 +201,7 @@ describe("Wishlist Page & Header Integration (Phase 4.3)", () => {
       });
     });
 
+    vi.mocked(wishlistApi.getDefaultWishlistRequest).mockResolvedValue(emptyWishlist);
     await user.click(
       screen.getByRole("button", { name: /remove ergonomic desk lamp from wishlist/i }),
     );

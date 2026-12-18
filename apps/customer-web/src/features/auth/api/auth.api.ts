@@ -46,3 +46,18 @@ export async function updateMeRequest(payload: UpdateProfilePayload): Promise<Us
   const response = await apiClient.patch<UserProfile>("/auth/me", payload);
   return response.data;
 }
+
+export async function changePasswordRequest(payload: {
+  current_password: string;
+  new_password: string;
+}): Promise<MessageResponse> {
+  const response = await apiClient.post<MessageResponse>("/auth/change-password", payload);
+  return response.data;
+}
+
+export async function deleteAccountRequest(password: string): Promise<MessageResponse> {
+  const response = await apiClient.delete<MessageResponse>("/auth/me", {
+    data: { password },
+  });
+  return response.data;
+}

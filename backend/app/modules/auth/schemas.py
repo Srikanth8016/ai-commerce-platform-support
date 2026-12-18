@@ -65,6 +65,28 @@ class UpdateProfileRequest(BaseModel):
     phone_number: str | None = Field(default=None, max_length=32)
 
 
+class ChangePasswordRequest(BaseModel):
+    """In-session password change payload."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=10, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def _check_new_password_strength(cls, value: str) -> str:
+        return validate_password_strength(value)
+
+
+class DeleteAccountRequest(BaseModel):
+    """Self-service account deactivation/anonymization confirmation."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    password: str = Field(min_length=1, max_length=128)
+
+
 class TokenPairResponse(BaseModel):
     """JWT access token and rotated opaque refresh token pair."""
 

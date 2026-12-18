@@ -8,7 +8,7 @@ from pgvector.sqlalchemy import Vector
 from sqlalchemy.dialects import postgresql
 
 revision = "20261218_0001_rag"
-down_revision = None
+down_revision = "0010_reviews_tables"
 branch_labels = None
 depends_on = None
 

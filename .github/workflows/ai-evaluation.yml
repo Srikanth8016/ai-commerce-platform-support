@@ -1,0 +1,49 @@
+name: AI Deterministic Evaluation
+
+on:
+  pull_request:
+    paths:
+      - "backend/app/ai/**"
+      - "backend/tests/unit/test_*.py"
+      - ".github/workflows/ai-evaluation.yml"
+  workflow_dispatch:
+
+jobs:
+  ai-eval:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Run deterministic AI unit & evaluation tests
+        env:
+          APP_ENV: testing
+          DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/test_db
+          REDIS_URL: redis://localhost:6379/0
+          CELERY_BROKER_URL: redis://localhost:6379/1
+          CELERY_RESULT_BACKEND: redis://localhost:6379/2
+        run: |
+          pytest tests/unit/test_ai_foundation.py tests/unit/test_intent_routing.py tests/unit/test_supervisor_orchestration.py tests/unit/test_evaluation_framework.py
+      - name: Run offline AI evaluation CLI and generate reports
+        env:
+          APP_ENV: testing
+          DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/test_db
+          REDIS_URL: redis://localhost:6379/0
+          CELERY_BROKER_URL: redis://localhost:6379/1
+          CELERY_RESULT_BACKEND: redis://localhost:6379/2
+        run: |
+          python -m app.ai.evaluation.cli eval_reports
+      - name: Upload evaluation reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-evaluation-reports
+          path: backend/eval_reports/

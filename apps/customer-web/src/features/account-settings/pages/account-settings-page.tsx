@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
-import { AlertTriangle, KeyRound, LogOut, Shield, Trash2 } from "lucide-react";
+import { KeyRound, LogOut, Shield, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -13,13 +13,25 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { changePasswordRequest, deleteAccountRequest } from "@/features/auth/api/auth.api";
 import { useAuth } from "@/features/auth/hooks/use-auth";
+import { extractApiError } from "@/lib/api-client";
 
 export function AccountSettingsPage(): React.JSX.Element {
   const { user, logout, logoutAll } = useAuth();
   const navigate = useNavigate();
   const [signingOut, setSigningOut] = React.useState(false);
   const [revokingAll, setRevokingAll] = React.useState(false);
+
+  const [currentPassword, setCurrentPassword] = React.useState("");
+  const [newPassword, setNewPassword] = React.useState("");
+  const [confirmPassword, setConfirmPassword] = React.useState("");
+  const [passwordError, setPasswordError] = React.useState<string | null>(null);
+  const [changingPassword, setChangingPassword] = React.useState(false);
+
+  const [deletePassword, setDeletePassword] = React.useState("");
+  const [deleteError, setDeleteError] = React.useState<string | null>(null);
+  const [deletingAccount, setDeletingAccount] = React.useState(false);
 
   const handleLogoutCurrent = async (): Promise<void> => {
     setSigningOut(true);
@@ -40,6 +52,57 @@ export function AccountSettingsPage(): React.JSX.Element {
       navigate("/login", { replace: true });
     } finally {
       setRevokingAll(false);
+    }
+  };
+
+  const handleChangePassword = async (event: React.FormEvent): Promise<void> => {
+    event.preventDefault();
+    setPasswordError(null);
+    if (!currentPassword) {
+      setPasswordError("Please enter your current password.");
+      return;
+    }
+    if (newPassword.length < 10) {
+      setPasswordError("New password must be at least 10 characters long.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError("New password and confirmation do not match.");
+      return;
+    }
+
+    setChangingPassword(true);
+    try {
+      await changePasswordRequest({
+        current_password: currentPassword,
+        new_password: newPassword,
+      });
+      toast.success("Password updated. Please sign in again with your new password.");
+      await logout();
+      navigate("/login", { replace: true });
+    } catch (err) {
+      setPasswordError(extractApiError(err).message);
+    } finally {
+      setChangingPassword(false);
+    }
+  };
+
+  const handleDeleteAccount = async (): Promise<void> => {
+    setDeleteError(null);
+    if (!deletePassword) {
+      setDeleteError("Please enter your password to confirm account deletion.");
+      return;
+    }
+    setDeletingAccount(true);
+    try {
+      await deleteAccountRequest(deletePassword);
+      toast.success("Your account has been deactivated and anonymized.");
+      await logout();
+      navigate("/login", { replace: true });
+    } catch (err) {
+      setDeleteError(extractApiError(err).message);
+    } finally {
+      setDeletingAccount(false);
     }
   };
 
@@ -119,32 +182,117 @@ export function AccountSettingsPage(): React.JSX.Element {
             <KeyRound className="h-5 w-5 text-accent" aria-hidden="true" />
             <span>Password Management</span>
           </CardTitle>
+          <CardDescription>
+            Update your password. Changing your password revokes all existing sessions.
+          </CardDescription>
         </CardHeader>
         <CardContent>
-          <div
-            role="status"
-            className="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3.5 text-xs text-foreground"
-          >
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-            <span>
-              In-session password change is not yet exposed by the backend authentication API.
-            </span>
-          </div>
+          <form onSubmit={handleChangePassword} className="space-y-4 max-w-md">
+            {passwordError ? (
+              <p role="alert" className="text-sm font-medium text-destructive">
+                {passwordError}
+              </p>
+            ) : null}
+
+            <label className="block space-y-1 text-sm">
+              <span className="font-medium">Current Password</span>
+              <input
+                type="password"
+                aria-label="Current Password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+              />
+            </label>
+
+            <label className="block space-y-1 text-sm">
+              <span className="font-medium">New Password</span>
+              <input
+                type="password"
+                aria-label="New Password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+              />
+            </label>
+
+            <label className="block space-y-1 text-sm">
+              <span className="font-medium">Confirm New Password</span>
+              <input
+                type="password"
+                aria-label="Confirm New Password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+              />
+            </label>
+
+            <Button type="submit" size="sm" disabled={changingPassword}>
+              {changingPassword ? "Updating..." : "Update Password"}
+            </Button>
+          </form>
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-lg">
-            <Trash2 className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
+            <Trash2 className="h-5 w-5 text-destructive" aria-hidden="true" />
             <span>Account Deletion</span>
           </CardTitle>
+          <CardDescription>
+            Permanently deactivate and anonymize your account. Order history is preserved for compliance.
+          </CardDescription>
         </CardHeader>
-        <CardContent>
-          <p className="text-sm text-muted-foreground">
-            Self-service account deletion is not supported by the backend API.
-          </p>
-        </CardContent>
+        <CardFooter>
+          <Dialog>
+            <DialogTrigger asChild>
+              <Button type="button" variant="destructive" size="sm">
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                <span>Delete Account</span>
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogTitle>Delete your account?</DialogTitle>
+              <DialogDescription>
+                This action deactivates your login and anonymizes your personal profile. Enter your password to confirm.
+              </DialogDescription>
+              <div className="mt-4 space-y-2">
+                {deleteError ? (
+                  <p role="alert" className="text-sm font-medium text-destructive">
+                    {deleteError}
+                  </p>
+                ) : null}
+                <label className="block space-y-1 text-sm">
+                  <span className="font-medium">Confirm Password</span>
+                  <input
+                    type="password"
+                    aria-label="Confirm account deletion password"
+                    value={deletePassword}
+                    onChange={(e) => setDeletePassword(e.target.value)}
+                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  />
+                </label>
+              </div>
+              <div className="mt-6 flex justify-end gap-2">
+                <DialogClose asChild>
+                  <Button variant="outline" size="sm">
+                    Cancel
+                  </Button>
+                </DialogClose>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  disabled={deletingAccount}
+                  onClick={() => void handleDeleteAccount()}
+                >
+                  {deletingAccount ? "Deleting..." : "Confirm Delete Account"}
+                </Button>
+              </div>
+            </DialogContent>
+          </Dialog>
+        </CardFooter>
       </Card>
     </div>
   );

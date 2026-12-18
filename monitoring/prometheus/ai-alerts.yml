@@ -1,0 +1,76 @@
+# Initial Prometheus alert rules for AI Commerce Platform (Phase 8.7).
+# NOTE: Thresholds below are starter defaults and must be tuned against
+# observed production traffic baselines.
+groups:
+  - name: ai_commerce_observability_alerts
+    rules:
+      - alert: HighAIExecutionFailureRate
+        expr: |
+          sum(rate(ai_agent_executions_total{outcome=~"failed|error"}[5m]))
+          /
+          clamp_min(sum(rate(ai_agent_executions_total[5m])), 1) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "AI agent execution failure rate > 5% (starter threshold)"
+
+      - alert: GroqProviderFailures
+        expr: sum(rate(ai_llm_requests_total{outcome="error"}[5m])) > 0.1
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Elevated Groq LLM provider failure rate"
+
+      - alert: ExcessiveGroqLatency
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum(rate(ai_llm_request_duration_seconds_bucket[5m])) by (le)
+          ) > 5.0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Groq LLM p95 latency exceeded 5s (starter threshold)"
+
+      - alert: RepeatedGroqRateLimits
+        expr: sum(rate(ai_llm_rate_limits_total[5m])) > 0.05
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Repeated Groq 429 rate-limit responses detected"
+
+      - alert: RAGRetrievalFailuresOrCitationRejections
+        expr: sum(rate(ai_rag_citation_failures_total[5m])) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "RAG citation validation rejections detected"
+
+      - alert: ToolExecutionFailures
+        expr: sum(rate(ai_tool_executions_total{status=~"failed|timed_out"}[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Elevated AI tool execution failure/timeout rate"
+
+      - alert: UnauthorizedToolExecutionAttempts
+        expr: sum(rate(ai_tool_permission_denials_total[5m])) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Unauthorized AI tool execution attempt(s) blocked"
+
+      - alert: CriticalEvaluationRegression
+        expr: sum(increase(ai_eval_critical_failures_total[15m])) > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Critical security failure detected in AI evaluation run"

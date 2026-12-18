@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.exceptions import (
+    BadRequestError,
     ConfigurationError,
     ConflictError,
     UnauthorizedError,
@@ -14,6 +15,8 @@ from app.core.exceptions import (
 from app.core.logging import get_logger
 from app.modules.auth.repository import RefreshTokenRepository
 from app.modules.auth.schemas import (
+    ChangePasswordRequest,
+    DeleteAccountRequest,
     LoginRequest,
     RegisterRequest,
     TokenPairResponse,
@@ -253,6 +256,43 @@ class AuthService:
         )
         logger.info("user_profile_updated", user_id=str(updated.id))
         return _to_user_profile(updated)
+
+    async def change_password(
+        self,
+        user: User,
+        payload: ChangePasswordRequest,
+    ) -> None:
+        """Verify current password, update password hash, and revoke refresh tokens."""
+        if not verify_password(payload.current_password, user.password_hash):
+            raise UnauthorizedError("Current password is incorrect.")
+        if payload.current_password == payload.new_password:
+            raise BadRequestError(
+                "New password must differ from your current password."
+            )
+
+        user.password_hash = hash_password(payload.new_password)
+        await self._session.flush()
+        await self._tokens.revoke_all_for_user(user.id)
+        logger.info("user_password_changed", user_id=str(user.id))
+
+    async def delete_account(
+        self,
+        user: User,
+        payload: DeleteAccountRequest,
+    ) -> None:
+        """Deactivate and anonymize the authenticated user after password check."""
+        if not verify_password(payload.password, user.password_hash):
+            raise UnauthorizedError("Password confirmation is incorrect.")
+
+        user.is_active = False
+        user.is_verified = False
+        user.email = f"deleted-{user.id}@deleted.local"
+        user.first_name = "Deleted"
+        user.last_name = "User"
+        user.phone_number = None
+        await self._session.flush()
+        await self._tokens.revoke_all_for_user(user.id)
+        logger.info("user_account_deleted", user_id=str(user.id))
 
     @staticmethod
     def to_profile_response(user: User) -> UserProfileResponse:

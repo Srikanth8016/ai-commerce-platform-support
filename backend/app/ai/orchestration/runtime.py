@@ -21,6 +21,7 @@ from app.ai.agents.returns.tools import BackendReturnTools
 from app.ai.agents.shopping import register_shopping_agent
 from app.ai.agents.shopping.tools import BackendShoppingTools
 from app.ai.agents.support import register_support_agent
+from app.ai.agents.support.tools import BackendSupportTools
 from app.ai.approvals.service import HITLApprovalService
 from app.ai.embeddings.service import (
     EmbeddingService,
@@ -55,6 +56,7 @@ from app.modules.reviews.service import ReviewService
 from app.modules.shipping.providers import get_shipping_provider
 from app.modules.shipping.repository import ShippingRepository
 from app.modules.shipping.service import ShippingService
+from app.modules.support.service import SupportService
 
 
 def _build_optional_rag(
@@ -93,6 +95,7 @@ def build_supervisor_orchestrator(
     payment_svc = PaymentService(session=session, provider=get_payment_provider())
     shipping_svc = ShippingService(session=session, provider=get_shipping_provider())
     return_svc = ReturnService(session=session)
+    support_svc = SupportService(session=session)
 
     retrieval_svc, knowledge_port = _build_optional_rag(
         session=session, redis_client=redis_client
@@ -127,6 +130,7 @@ def build_supervisor_orchestrator(
         refund_repo=RefundRepository(session),
         return_repo=ReturnRepository(session),
     )
+    support_tools = BackendSupportTools(support_service=support_svc)
 
     register_shopping_agent(
         registry=registry, handlers=handlers, tools=shopping_tools, llm_service=llm
@@ -135,7 +139,9 @@ def build_supervisor_orchestrator(
     register_order_agent(registry=registry, handlers=handlers, tools=order_tools)
     register_return_agent(registry=registry, handlers=handlers, tools=return_tools)
     register_refund_agent(registry=registry, handlers=handlers, tools=refund_tools)
-    register_support_agent(registry=registry, handlers=handlers)
+    register_support_agent(
+        registry=registry, handlers=handlers, tools=support_tools
+    )
 
     # Suppress unused warning when grounded_svc is ready for live RAG injection
     _ = (retrieval_svc, grounded_svc)

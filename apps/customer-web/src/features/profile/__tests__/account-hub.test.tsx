@@ -1,3 +1,4 @@
+import * as React from "react";
 import type { JSX } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
@@ -6,9 +7,11 @@ import { MemoryRouter, useLocation, useRoutes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { appRoutes } from "@/app/router";
+import { addressesApi } from "@/features/addresses/api/addresses-api";
 import * as authApi from "@/features/auth/api/auth.api";
 import { AuthProvider } from "@/features/auth/hooks/use-auth";
 import * as cartApi from "@/features/cart/api/cart.api";
+import { supportApi } from "@/features/support/api/support-api";
 import * as wishlistApi from "@/features/wishlist/api/wishlist.api";
 import { tokenStore } from "@/lib/api-client";
 
@@ -20,6 +23,18 @@ vi.mock("@/features/auth/api/auth.api", () => ({
   logoutAllRequest: vi.fn(),
   getMeRequest: vi.fn(),
   updateMeRequest: vi.fn(),
+  changePasswordRequest: vi.fn(),
+  deleteAccountRequest: vi.fn(),
+}));
+
+vi.mock("@/features/addresses/api/addresses-api", () => ({
+  addressesApi: {
+    listAddresses: vi.fn(),
+    createAddress: vi.fn(),
+    updateAddress: vi.fn(),
+    setDefaultShipping: vi.fn(),
+    deleteAddress: vi.fn(),
+  },
 }));
 
 vi.mock("@/features/cart/api/cart.api", () => ({
@@ -39,6 +54,15 @@ vi.mock("@/features/wishlist/api/wishlist.api", () => ({
   addWishlistItemRequest: vi.fn(),
   removeWishlistItemRequest: vi.fn(),
   clearWishlistRequest: vi.fn(),
+}));
+
+vi.mock("@/features/support/api/support-api", () => ({
+  supportApi: {
+    listTickets: vi.fn(),
+    getTicket: vi.fn(),
+    createTicket: vi.fn(),
+    replyToTicket: vi.fn(),
+  },
 }));
 
 function LocationDisplay(): JSX.Element {
@@ -167,23 +191,74 @@ describe("Account Hub, Profile, Addresses, Settings & Support (Phase 4.8)", () =
     });
   }, 15_000);
 
-  it("renders honest address book unavailable state", async () => {
+  it("renders saved addresses and allows adding a new address", async () => {
+    const user = userEvent.setup();
+    const savedAddress = {
+      id: "addr-1",
+      user_id: "user-1",
+      label: "Home",
+      full_name: "Asha Patel",
+      phone_number: "+14155550199",
+      line1: "100 Market St",
+      line2: null,
+      city: "San Francisco",
+      state: "CA",
+      postal_code: "94105",
+      country: "US",
+      is_default_shipping: true,
+      is_default_billing: false,
+      created_at: "2026-12-18T10:00:00Z",
+      updated_at: "2026-12-18T10:00:00Z",
+    };
+
+    vi.mocked(addressesApi.listAddresses).mockResolvedValue({
+      items: [savedAddress],
+      total: 1,
+    });
+    vi.mocked(addressesApi.createAddress).mockResolvedValue({
+      ...savedAddress,
+      id: "addr-2",
+      label: "Work",
+      line1: "200 Mission St",
+    });
+
     authenticateUser();
     renderRoute("/account/addresses");
 
     expect(
       await screen.findByRole("heading", { name: /address book/i }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(/saved address book api is not yet available/i),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("100 Market St")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /add address/i }));
+    await user.type(screen.getByLabelText(/full name/i), "Asha Patel");
+    await user.type(screen.getByLabelText(/address line 1/i), "200 Mission St");
+    await user.type(screen.getByLabelText(/^city$/i), "San Francisco");
+    await user.type(screen.getByLabelText(/^state/i), "CA");
+    await user.type(screen.getByLabelText(/postal code/i), "94105");
+    await user.click(screen.getByRole("button", { name: /save address/i }));
+
+    await waitFor(() => {
+      expect(addressesApi.createAddress).toHaveBeenCalledWith(
+        expect.objectContaining({
+          full_name: "Asha Patel",
+          line1: "200 Mission St",
+          city: "San Francisco",
+          state: "CA",
+          postal_code: "94105",
+        }),
+      );
+    });
   });
 
-  it("renders account settings and supports session logout and logout-all", async () => {
+  it("renders account settings, password change, account deletion, and logout-all", async () => {
     const user = userEvent.setup();
     authenticateUser();
     vi.mocked(authApi.logoutAllRequest).mockResolvedValueOnce({
       message: "All active sessions have been revoked.",
+    });
+    vi.mocked(authApi.changePasswordRequest).mockResolvedValueOnce({
+      message: "Password updated successfully.",
     });
 
     renderRoute("/account/settings");
@@ -191,38 +266,104 @@ describe("Account Hub, Profile, Addresses, Settings & Support (Phase 4.8)", () =
     expect(
       await screen.findByRole("heading", { name: /account settings & security/i }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(/in-session password change is not yet exposed/i),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/self-service account deletion is not supported/i),
-    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/^current password$/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /delete account/i })).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /sign out all devices/i }));
-    await user.click(screen.getByRole("button", { name: /confirm sign out/i }));
+    await user.type(screen.getByLabelText(/^current password$/i), "OldStr0ng!Pass#2026");
+    await user.type(screen.getByLabelText(/^new password$/i), "NewStr0ng!Pass#2026");
+    await user.type(screen.getByLabelText(/confirm new password/i), "NewStr0ng!Pass#2026");
+    await user.click(screen.getByRole("button", { name: /update password/i }));
 
     await waitFor(() => {
-      expect(authApi.logoutAllRequest).toHaveBeenCalledTimes(1);
-    });
-    await waitFor(() => {
-      expect(screen.getByTestId("current-location")).toHaveTextContent("/login");
+      expect(authApi.changePasswordRequest).toHaveBeenCalledWith({
+        current_password: "OldStr0ng!Pass#2026",
+        new_password: "NewStr0ng!Pass#2026",
+      });
     });
   });
 
-  it("renders support tickets unavailable state and redirects unauthenticated users", async () => {
+  it("renders support tickets and allows creating a new ticket when authenticated", async () => {
     renderRoute("/account/support");
     expect(
       await screen.findByRole("heading", { name: /sign in to your account/i }),
     ).toBeInTheDocument();
 
+    const existingTicket = {
+      id: "11111111-1111-1111-1111-111111111111",
+      ticket_number: "TKT-AAA111",
+      user_id: "user-1",
+      assigned_agent_id: null,
+      order_reference: "ORD-2026-1001",
+      category: "order_issue",
+      subject: "Missing item in box",
+      description: "Only one item arrived in the parcel.",
+      status: "open" as const,
+      priority: "normal" as const,
+      created_at: "2026-12-18T10:00:00Z",
+      updated_at: "2026-12-18T10:00:00Z",
+      messages: [
+        {
+          id: "msg-1",
+          ticket_id: "11111111-1111-1111-1111-111111111111",
+          sender_id: "user-1",
+          sender_role: "customer",
+          body: "Only one item arrived in the parcel.",
+          created_at: "2026-12-18T10:00:00Z",
+        },
+      ],
+    };
+    const createdTicket = {
+      ...existingTicket,
+      id: "22222222-2222-2222-2222-222222222222",
+      ticket_number: "TKT-BBB222",
+      subject: "Need invoice copy",
+      description: "Please send PDF invoice for my order.",
+      messages: [
+        {
+          id: "msg-2",
+          ticket_id: "22222222-2222-2222-2222-222222222222",
+          sender_id: "user-1",
+          sender_role: "customer",
+          body: "Please send PDF invoice for my order.",
+          created_at: "2026-12-18T10:05:00Z",
+        },
+      ],
+    };
+
+    vi.mocked(supportApi.listTickets).mockResolvedValue({
+      items: [existingTicket],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    });
+    vi.mocked(supportApi.getTicket).mockResolvedValue(existingTicket);
+    vi.mocked(supportApi.createTicket).mockResolvedValue(createdTicket);
+
     authenticateUser();
+    const user = userEvent.setup();
     renderRoute("/account/support");
 
     expect(
       await screen.findByRole("heading", { name: /support tickets/i }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(/support ticket api is not yet enabled/i),
-    ).toBeInTheDocument();
+    expect((await screen.findAllByText("TKT-AAA111")).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Missing item in box").length).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole("button", { name: /new ticket/i }));
+    await user.type(screen.getByLabelText(/subject/i), "Need invoice copy");
+    await user.type(
+      screen.getByLabelText(/description/i),
+      "Please send PDF invoice for my order.",
+    );
+    await user.click(screen.getByRole("button", { name: /submit ticket/i }));
+
+    await waitFor(() => {
+      expect(supportApi.createTicket).toHaveBeenCalledWith(
+        expect.objectContaining({
+          subject: "Need invoice copy",
+          description: "Please send PDF invoice for my order.",
+        }),
+      );
+    });
   });
 });

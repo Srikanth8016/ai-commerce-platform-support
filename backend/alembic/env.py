@@ -13,6 +13,7 @@ from app.ai.memory import models as _memory_models  # noqa: F401
 from app.ai.rag import models as _rag_models  # noqa: F401
 from app.core.base import Base
 from app.core.config import get_settings
+from app.modules.addresses import models as _addresses_models  # noqa: F401
 from app.modules.auth import models as _auth_models  # noqa: F401
 from app.modules.cart import models as _cart_models  # noqa: F401
 from app.modules.categories import models as _categories_models  # noqa: F401
@@ -24,6 +25,7 @@ from app.modules.refunds import models as _refunds_models  # noqa: F401
 from app.modules.returns import models as _returns_models  # noqa: F401
 from app.modules.reviews import models as _reviews_models  # noqa: F401
 from app.modules.shipping import models as _shipping_models  # noqa: F401
+from app.modules.support import models as _support_models  # noqa: F401
 from app.modules.users import models as _users_models  # noqa: F401
 from app.modules.wishlist import models as _wishlist_models  # noqa: F401
 

@@ -7,6 +7,7 @@ from app.ai.memory.router import memory_router
 from app.ai.rag.router import admin_rag_router, knowledge_search_router
 from app.ai.router import admin_ai_router
 from app.api.v1.health import router as health_router
+from app.modules.addresses.router import router as addresses_router
 from app.modules.ai.router import router as ai_router
 from app.modules.auth.router import router as auth_router
 from app.modules.cart.router import router as cart_router
@@ -27,6 +28,8 @@ from app.modules.reviews.router import router as reviews_router
 from app.modules.shipping.router import admin_router as admin_shipments_router
 from app.modules.shipping.router import router as shipments_router
 from app.modules.shipping.router import webhook_router as shipping_webhooks_router
+from app.modules.support.router import admin_router as admin_support_router
+from app.modules.support.router import router as support_router
 from app.modules.wishlist.router import router as wishlist_router
 
 api_v1_router = APIRouter()
@@ -38,6 +41,7 @@ api_v1_router.include_router(knowledge_search_router)
 api_v1_router.include_router(approvals_router)
 api_v1_router.include_router(memory_router)
 api_v1_router.include_router(auth_router)
+api_v1_router.include_router(addresses_router)
 api_v1_router.include_router(categories_router)
 api_v1_router.include_router(products_router)
 api_v1_router.include_router(inventory_router)
@@ -57,3 +61,5 @@ api_v1_router.include_router(admin_refunds_router)
 api_v1_router.include_router(product_reviews_router)
 api_v1_router.include_router(reviews_router)
 api_v1_router.include_router(admin_reviews_router)
+api_v1_router.include_router(support_router)
+api_v1_router.include_router(admin_support_router)

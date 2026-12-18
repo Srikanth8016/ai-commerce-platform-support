@@ -14,6 +14,8 @@ from app.modules.auth.dependencies import (
 )
 from app.modules.auth.rate_limit import enforce_login_rate_limit
 from app.modules.auth.schemas import (
+    ChangePasswordRequest,
+    DeleteAccountRequest,
     LoginRequest,
     LogoutRequest,
     MessageResponse,
@@ -170,6 +172,40 @@ async def update_me(
 ) -> UserProfileResponse:
     """Update permitted profile fields for the authenticated user."""
     return await auth_service.update_profile(current_user, payload)
+
+
+@router.post(
+    "/change-password",
+    response_model=MessageResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Change password for current authenticated user",
+    responses={401: _ERROR_RESPONSES[401], 422: _ERROR_RESPONSES[422]},
+)
+async def change_password(
+    payload: ChangePasswordRequest,
+    current_user: Annotated[User, Depends(require_authenticated_user)],
+    auth_service: Annotated[AuthService, Depends(get_auth_service)],
+) -> MessageResponse:
+    """Verify current password, set a new password, and revoke active refresh sessions."""
+    await auth_service.change_password(current_user, payload)
+    return MessageResponse(message="Password updated successfully.")
+
+
+@router.delete(
+    "/me",
+    response_model=MessageResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Deactivate and anonymize current user account",
+    responses={401: _ERROR_RESPONSES[401]},
+)
+async def delete_me(
+    payload: DeleteAccountRequest,
+    current_user: Annotated[User, Depends(require_authenticated_user)],
+    auth_service: Annotated[AuthService, Depends(get_auth_service)],
+) -> MessageResponse:
+    """Confirm password, deactivate/anonymize account, and revoke all active sessions."""
+    await auth_service.delete_account(current_user, payload)
+    return MessageResponse(message="Account deactivated successfully.")
 
 
 @router.get(

@@ -1,1 +1,1 @@
-"""Retrieval-Augmented Generation pipelines and retrievers."""
+"""Retrieval-Augmented Generation (RAG) interfaces (Phase 7.x)."""

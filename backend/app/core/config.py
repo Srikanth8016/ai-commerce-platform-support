@@ -51,6 +51,9 @@ class GroqConfig(BaseModel):
     default_model: str
     fast_model: str
     timeout_seconds: int
+    max_retries: int
+    max_tokens: int
+    temperature: float
 
 
 class AuthConfig(BaseModel):
@@ -143,6 +146,9 @@ class Settings(BaseSettings):
     GROQ_DEFAULT_MODEL: str = "llama-3.3-70b-versatile"
     GROQ_FAST_MODEL: str = "llama-3.1-8b-instant"
     GROQ_TIMEOUT_SECONDS: int = Field(default=30, ge=1, le=300)
+    GROQ_MAX_RETRIES: int = Field(default=2, ge=0, le=5)
+    GROQ_MAX_TOKENS: int = Field(default=512, ge=1, le=8192)
+    GROQ_TEMPERATURE: float = Field(default=0.2, ge=0.0, le=2.0)
 
     # Payments (Sandbox-first provider abstraction; Phase 3.5+)
     PAYMENT_PROVIDER: str = "sandbox"
@@ -160,9 +166,13 @@ class Settings(BaseSettings):
     SHIPPING_BASE_URL: str = "https://sandbox.shipping.local"
     SHIPPING_TIMEOUT_SECONDS: float = Field(default=15.0, gt=0, le=120)
 
-    # Logging
+    # Logging & Security Hardening (Phase 9.1)
     LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     LOG_FORMAT: Literal["json", "console"] = "json"
+    MAX_REQUEST_BODY_BYTES: int = Field(
+        default=16 * 1024 * 1024, ge=1024, le=100 * 1024 * 1024
+    )
+    METRICS_AUTH_TOKEN: SecretStr | None = None
 
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod
@@ -265,6 +275,12 @@ class Settings(BaseSettings):
                 self.SECRET_KEY.get_secret_value()
             ):
                 raise ValueError("A non-placeholder SECRET_KEY is required in production.")
+            if len(self.SECRET_KEY.get_secret_value().strip()) < 32:
+                raise ValueError(
+                    "SECRET_KEY must be at least 32 characters long in production."
+                )
+            if "*" in self.CORS_ORIGINS:
+                raise ValueError("Wildcard '*' in CORS_ORIGINS is prohibited in production.")
             if self._is_placeholder(self.DATABASE_URL.get_secret_value()):
                 raise ValueError("DATABASE_URL cannot contain placeholder values in production.")
             if self.PAYMENT_ENVIRONMENT == "sandbox":
@@ -324,6 +340,9 @@ class Settings(BaseSettings):
             default_model=self.GROQ_DEFAULT_MODEL,
             fast_model=self.GROQ_FAST_MODEL,
             timeout_seconds=self.GROQ_TIMEOUT_SECONDS,
+            max_retries=self.GROQ_MAX_RETRIES,
+            max_tokens=self.GROQ_MAX_TOKENS,
+            temperature=self.GROQ_TEMPERATURE,
         )
 
     @property

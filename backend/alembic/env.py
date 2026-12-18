@@ -8,6 +8,9 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from alembic import context
+from app.ai.approvals import models as _approvals_models  # noqa: F401
+from app.ai.memory import models as _memory_models  # noqa: F401
+from app.ai.rag import models as _rag_models  # noqa: F401
 from app.core.base import Base
 from app.core.config import get_settings
 from app.modules.auth import models as _auth_models  # noqa: F401

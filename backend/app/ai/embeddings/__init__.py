@@ -1,1 +1,1 @@
-"""Sentence Transformers embedding generation and vector indexing."""
+"""Embedding service interfaces (Phase 7.x)."""

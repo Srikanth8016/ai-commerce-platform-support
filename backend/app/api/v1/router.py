@@ -2,6 +2,10 @@
 
 from fastapi import APIRouter
 
+from app.ai.approvals.router import approvals_router
+from app.ai.memory.router import memory_router
+from app.ai.rag.router import admin_rag_router, knowledge_search_router
+from app.ai.router import admin_ai_router
 from app.api.v1.health import router as health_router
 from app.modules.ai.router import router as ai_router
 from app.modules.auth.router import router as auth_router
@@ -28,6 +32,11 @@ from app.modules.wishlist.router import router as wishlist_router
 api_v1_router = APIRouter()
 api_v1_router.include_router(health_router)
 api_v1_router.include_router(ai_router)
+api_v1_router.include_router(admin_ai_router)
+api_v1_router.include_router(admin_rag_router)
+api_v1_router.include_router(knowledge_search_router)
+api_v1_router.include_router(approvals_router)
+api_v1_router.include_router(memory_router)
 api_v1_router.include_router(auth_router)
 api_v1_router.include_router(categories_router)
 api_v1_router.include_router(products_router)

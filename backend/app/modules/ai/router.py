@@ -1,10 +1,15 @@
 """Versioned HTTP endpoints for the customer AI shopping and support assistant."""
 
+import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Request, status
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai.llm.groq_client import GroqLLMService
+from app.ai.orchestration.runtime import build_supervisor_orchestrator
+from app.ai.orchestration.supervisor_state import SupervisorOrchestrationResponse
 from app.core.config import Settings
 from app.core.database import get_db_session
 from app.core.redis import RedisManager, redis_manager
@@ -34,6 +39,44 @@ def get_ai_service(
 ) -> AiAssistantService:
     """Provide an AiAssistantService bound to the current request."""
     return AiAssistantService(session=session, settings=settings, redis=redis)
+
+
+class AiOrchestrateRequest(BaseModel):
+    """Authenticated request payload for Supervisor multi-agent orchestration."""
+
+    message: str = Field(min_length=1, max_length=2000)
+    conversation_id: str | None = Field(default=None, max_length=64)
+
+
+@router.post(
+    "/orchestrate",
+    response_model=SupervisorOrchestrationResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Run multi-agent Supervisor orchestration for the authenticated customer",
+)
+async def orchestrate_ai_turn(
+    payload: AiOrchestrateRequest,
+    request: Request,
+    current_user: Annotated[User, Depends(require_authenticated_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_request_settings)],
+    redis: Annotated[RedisManager, Depends(get_ai_redis_manager)],
+) -> SupervisorOrchestrationResponse:
+    """Route customer message through SupervisorOrchestrator with trusted user context."""
+    groq_svc = getattr(request.app.state, "groq_service", None)
+    supervisor = build_supervisor_orchestrator(
+        session=session,
+        settings=settings,
+        redis_client=redis.client,
+        groq_service=groq_svc if isinstance(groq_svc, GroqLLMService) else None,
+    )
+    conv_id = payload.conversation_id or f"conv-{uuid.uuid4().hex[:12]}"
+    return await supervisor.run(
+        conversation_id=conv_id,
+        user_id=str(current_user.id),
+        user_message=payload.message,
+        correlation_id=getattr(request.state, "request_id", None),
+    )
 
 
 @router.get(

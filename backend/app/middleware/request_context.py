@@ -7,7 +7,8 @@ import uuid
 import structlog
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
-from starlette.responses import Response
+from starlette.responses import JSONResponse, Response
+from starlette.types import ASGIApp
 
 from app.core.logging import get_logger
 
@@ -25,7 +26,16 @@ def _extract_or_generate_request_id(request: Request) -> str:
 
 
 class RequestContextMiddleware(BaseHTTPMiddleware):
-    """Attach correlation IDs and emit structured request lifecycle logs."""
+    """Attach correlation IDs, security headers, size guards, and lifecycle logs."""
+
+    def __init__(
+        self,
+        app: ASGIApp,
+        *,
+        max_body_bytes: int = 16 * 1024 * 1024,
+    ) -> None:
+        super().__init__(app)
+        self._max_body_bytes = max_body_bytes
 
     async def dispatch(
         self,
@@ -34,6 +44,24 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
     ) -> Response:
         request_id = _extract_or_generate_request_id(request)
         request.state.request_id = request_id
+
+        content_len = request.headers.get("content-length")
+        if content_len and content_len.isdigit() and int(content_len) > self._max_body_bytes:
+            return JSONResponse(
+                status_code=413,
+                content={
+                    "error": {
+                        "code": "payload_too_large",
+                        "message": "Request body exceeds maximum allowed size.",
+                        "request_id": request_id,
+                    }
+                },
+                headers={
+                    REQUEST_ID_HEADER: request_id,
+                    "X-Content-Type-Options": "nosniff",
+                    "X-Frame-Options": "DENY",
+                },
+            )
 
         structlog.contextvars.clear_contextvars()
         structlog.contextvars.bind_contextvars(
@@ -55,6 +83,14 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
         else:
             duration_ms = round((time.perf_counter() - start) * 1000, 2)
             response.headers[REQUEST_ID_HEADER] = request_id
+            response.headers.setdefault("X-Content-Type-Options", "nosniff")
+            response.headers.setdefault("X-Frame-Options", "DENY")
+            response.headers.setdefault(
+                "Referrer-Policy", "strict-origin-when-cross-origin"
+            )
+            response.headers.setdefault(
+                "Permissions-Policy", "geolocation=(), microphone=(), camera=()"
+            )
             logger.info(
                 "http_request_completed",
                 status_code=response.status_code,

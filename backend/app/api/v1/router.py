@@ -12,6 +12,10 @@ from app.modules.ai.router import router as ai_router
 from app.modules.auth.router import router as auth_router
 from app.modules.cart.router import router as cart_router
 from app.modules.categories.router import router as categories_router
+from app.modules.customers.router import (
+    admin_customers_router,
+    admin_users_router,
+)
 from app.modules.inventory.router import router as inventory_router
 from app.modules.orders.router import admin_router as admin_orders_router
 from app.modules.orders.router import router as orders_router
@@ -41,6 +45,8 @@ api_v1_router.include_router(knowledge_search_router)
 api_v1_router.include_router(approvals_router)
 api_v1_router.include_router(memory_router)
 api_v1_router.include_router(auth_router)
+api_v1_router.include_router(admin_customers_router)
+api_v1_router.include_router(admin_users_router)
 api_v1_router.include_router(addresses_router)
 api_v1_router.include_router(categories_router)
 api_v1_router.include_router(products_router)

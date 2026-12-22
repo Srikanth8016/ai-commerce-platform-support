@@ -3,14 +3,19 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from enum import StrEnum
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
+    DateTime,
     ForeignKey,
     Index,
     String,
     Text,
+    func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -82,11 +87,25 @@ class SupportTicket(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     idempotency_key: Mapped[str | None] = mapped_column(
         String(128), unique=True, nullable=True
     )
+    resolved_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    escalated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    closed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     messages: Mapped[list[SupportTicketMessage]] = relationship(
         back_populates="ticket",
         cascade="all, delete-orphan",
         order_by="SupportTicketMessage.created_at.asc()",
+    )
+    audit_logs: Mapped[list[SupportTicketAuditLog]] = relationship(
+        back_populates="ticket",
+        cascade="all, delete-orphan",
+        order_by="SupportTicketAuditLog.created_at.asc()",
     )
 
 
@@ -108,6 +127,12 @@ class SupportTicketMessage(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     )
     sender_role: Mapped[str] = mapped_column(String(32), nullable=False)
     body: Mapped[str] = mapped_column(Text, nullable=False)
+    is_internal: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default=text("false"),
+        nullable=False,
+    )
 
     ticket: Mapped[SupportTicket] = relationship(back_populates="messages")
 
@@ -116,6 +141,14 @@ class SupportEscalation(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     """Escalation record linked to a customer conversation and optional ticket."""
 
     __tablename__ = "support_escalations"
+    __table_args__ = (
+        Index(
+            "uq_support_escalations_ticket_open",
+            "ticket_id",
+            unique=True,
+            postgresql_where=text("ticket_id IS NOT NULL AND status = 'open'"),
+        ),
+    )
 
     escalation_number: Mapped[str] = mapped_column(
         String(64), unique=True, index=True, nullable=False
@@ -132,7 +165,42 @@ class SupportEscalation(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         ForeignKey("support_tickets.id", ondelete="SET NULL"),
         nullable=True,
     )
+    escalated_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
     order_reference: Mapped[str | None] = mapped_column(String(64), nullable=True)
     issue_category: Mapped[str] = mapped_column(String(64), nullable=False)
     reason: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="open")
+
+
+class SupportTicketAuditLog(Base, UUIDPrimaryKeyMixin):
+    """Immutable audit log for support ticket escalations, status changes, and notes."""
+
+    __tablename__ = "support_ticket_audit_logs"
+
+    ticket_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("support_tickets.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    action: Mapped[str] = mapped_column(String(64), nullable=False)
+    previous_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    new_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    actor_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        index=True,
+        nullable=False,
+    )
+
+    ticket: Mapped[SupportTicket] = relationship(back_populates="audit_logs")

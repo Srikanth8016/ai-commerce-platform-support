@@ -33,7 +33,7 @@ from app.modules.auth.security import (
     verify_password,
 )
 from app.modules.users.constants import RoleName
-from app.modules.users.models import User
+from app.modules.users.models import AccountStatus, User, UserAccountStatusHistory
 from app.modules.users.repository import UserRepository
 
 logger = get_logger(__name__)
@@ -284,12 +284,27 @@ class AuthService:
         if not verify_password(payload.password, user.password_hash):
             raise UnauthorizedError("Password confirmation is incorrect.")
 
+        prev_status = getattr(user, "account_status", AccountStatus.ACTIVE.value)
+        now = datetime.now(UTC)
         user.is_active = False
         user.is_verified = False
+        user.account_status = AccountStatus.DEACTIVATED.value
+        user.status_reason = "Self-service account deactivation"
+        user.status_changed_at = now
+        user.status_changed_by = user.id
         user.email = f"deleted-{user.id}@deleted.local"
         user.first_name = "Deleted"
         user.last_name = "User"
         user.phone_number = None
+        self._session.add(
+            UserAccountStatusHistory(
+                user_id=user.id,
+                previous_status=prev_status,
+                new_status=AccountStatus.DEACTIVATED.value,
+                reason="Self-service account deactivation",
+                changed_by=user.id,
+            )
+        )
         await self._session.flush()
         await self._tokens.revoke_all_for_user(user.id)
         logger.info("user_account_deleted", user_id=str(user.id))

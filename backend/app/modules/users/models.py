@@ -2,18 +2,33 @@
 
 import uuid
 from datetime import datetime
+from enum import StrEnum
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, func, text
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, String, func, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
 
 
+class AccountStatus(StrEnum):
+    """Lifecycle status for a platform user account."""
+
+    ACTIVE = "active"
+    SUSPENDED = "suspended"
+    DEACTIVATED = "deactivated"
+
+
 class User(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     """Registered platform user account."""
 
     __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint(
+            "account_status IN ('active', 'suspended', 'deactivated')",
+            name="valid_account_status",
+        ),
+    )
 
     email: Mapped[str] = mapped_column(
         String(320),
@@ -37,11 +52,34 @@ class User(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         server_default=text("false"),
         nullable=False,
     )
+    account_status: Mapped[str] = mapped_column(
+        String(24),
+        default=AccountStatus.ACTIVE.value,
+        server_default=text("'active'"),
+        index=True,
+        nullable=False,
+    )
+    status_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    status_changed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    status_changed_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
 
     user_roles: Mapped[list["UserRole"]] = relationship(
         back_populates="user",
         cascade="all, delete-orphan",
         lazy="selectin",
+    )
+    status_history: Mapped[list["UserAccountStatusHistory"]] = relationship(
+        back_populates="user",
+        foreign_keys="UserAccountStatusHistory.user_id",
+        cascade="all, delete-orphan",
+        order_by="UserAccountStatusHistory.created_at.asc()",
     )
 
     @property
@@ -154,4 +192,36 @@ class RolePermission(Base):
     permission: Mapped["Permission"] = relationship(
         back_populates="role_permissions",
         lazy="selectin",
+    )
+
+
+class UserAccountStatusHistory(Base, UUIDPrimaryKeyMixin):
+    """Immutable audit trail for user account status transitions."""
+
+    __tablename__ = "user_account_status_history"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        index=True,
+        nullable=False,
+    )
+    previous_status: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    new_status: Mapped[str] = mapped_column(String(24), nullable=False)
+    reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    changed_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        index=True,
+        nullable=False,
+    )
+
+    user: Mapped["User"] = relationship(
+        back_populates="status_history",
+        foreign_keys=[user_id],
     )

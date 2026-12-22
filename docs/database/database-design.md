@@ -45,7 +45,8 @@ erDiagram
 ## 3. Core Commerce Schema (Planned Phases 1–2)
 
 ### 3.1 Identity & Customer Domain (`users`, `auth`, `customers`)
-- **`users`**: `id (UUID PK)`, `email (UNIQUE)`, `password_hash`, `role (customer | support_agent | admin)`, `is_active`, `created_at`, `updated_at`.
+- **`users`**: `id (UUID PK)`, `email (UNIQUE)`, `password_hash`, `first_name`, `last_name`, `phone_number`, `is_active`, `is_verified`, `account_status (active | suspended | deactivated)`, `status_reason`, `status_changed_at`, `status_changed_by`, `created_at`, `updated_at`.
+- **`user_account_status_history`**: `id (UUID PK)`, `user_id (FK -> users ON DELETE CASCADE)`, `previous_status`, `new_status`, `reason`, `changed_by (FK -> users ON DELETE SET NULL)`, `created_at`.
 - **`refresh_tokens`**: `id (UUID PK)`, `user_id (FK -> users)`, `token_hash`, `expires_at`, `revoked_at`, `created_at`.
 - **`customers`**: `id (UUID PK)`, `user_id (UUID UNIQUE FK -> users)`, `full_name`, `phone`, `loyalty_tier`, `created_at`.
 - **`addresses`**: `id (UUID PK)`, `customer_id (FK -> customers)`, `label`, `line1`, `line2`, `city`, `state`, `postal_code`, `country_code`, `is_default`.
@@ -73,8 +74,10 @@ erDiagram
 - **`return_items`**: `id (UUID PK)`, `return_id (FK -> returns)`, `order_item_id (FK -> order_items)`, `quantity`, `condition_note`.
 - **`refunds`**: `id (UUID PK)`, `return_id (FK -> returns, nullable)`, `payment_id (FK -> payments)`, `amount_cents`, `status (pending | processed | failed)`, `processed_at`.
 - **`reviews`**: `id (UUID PK)`, `product_id (FK -> products)`, `customer_id (FK -> customers)`, `order_id (FK -> orders, nullable)`, `rating (SMALLINT 1..5)`, `title`, `body`, `is_verified_purchase`, `created_at`.
-- **`support_tickets`**: `id (UUID PK)`, `ticket_number (UNIQUE)`, `customer_id (FK -> customers)`, `order_id (FK -> orders, nullable)`, `assigned_agent_id (FK -> users, nullable)`, `status (open | ai_handling | escalated | resolved | closed)`, `priority (low | medium | high | urgent)`, `subject`, `created_at`, `updated_at`.
-- **`support_messages`**: `id (UUID PK)`, `ticket_id (FK -> support_tickets)`, `sender_type (customer | ai_agent | human_agent | system)`, `sender_id (UUID nullable)`, `content`, `metadata (JSONB)`, `created_at`.
+- **`support_tickets`**: `id (UUID PK)`, `ticket_number (UNIQUE)`, `user_id (FK -> users)`, `assigned_agent_id (FK -> users, nullable)`, `order_reference`, `category`, `subject`, `description`, `status (open | in_progress | waiting_customer | escalated | resolved | closed)`, `priority (low | normal | high | urgent)`, `idempotency_key (UNIQUE, nullable)`, `resolved_at`, `escalated_at`, `closed_at`, `created_at`, `updated_at`.
+- **`support_ticket_messages`**: `id (UUID PK)`, `ticket_id (FK -> support_tickets ON DELETE CASCADE)`, `sender_id (FK -> users, nullable)`, `sender_role`, `body`, `is_internal (BOOLEAN DEFAULT false)`, `created_at`, `updated_at`.
+- **`support_escalations`**: `id (UUID PK)`, `escalation_number (UNIQUE)`, `conversation_id`, `user_id (FK -> users)`, `ticket_id (FK -> support_tickets, partial unique open index)`, `escalated_by (FK -> users, nullable)`, `order_reference`, `issue_category`, `reason`, `status`, `created_at`, `updated_at`.
+- **`support_ticket_audit_logs`**: `id (UUID PK)`, `ticket_id (FK -> support_tickets ON DELETE CASCADE)`, `action`, `previous_status`, `new_status`, `actor_id (FK -> users, nullable)`, `reason`, `created_at`.
 
 ---
 
